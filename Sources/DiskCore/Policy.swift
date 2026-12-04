@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Kind: String, CaseIterable, Codable {
+public enum Kind: String, CaseIterable, Codable, Sendable {
     case source, documents, media, builds, dependencies, models, caches, protected, other
 }
 
