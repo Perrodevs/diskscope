@@ -48,7 +48,8 @@ struct Explorer: View {
         }.onChange(of:root?.id) { _,_ in offset = 0; hovered = nil }
         .task(id:"\(ObjectIdentifier(index))-\(root?.id ?? -1)-\(depth)-\(offset)") {
             guard let root else { return }
-            do { let (r,s) = try await Task.detached { (try index.children(root.id,limit:100,offset:offset),try index.rings(root,depth:depth)) }.value
+            let limitDepth=depth, pageOffset=offset
+            do { let (r,s) = try await Task.detached { (try index.children(root.id,limit:100,offset:pageOffset),try index.rings(root,depth:limitDepth)) }.value
                 try Task.checkCancellation(); rows=r; segments=s
             } catch { if !(error is CancellationError) { m.error=error.localizedDescription } }
         }
@@ -110,7 +111,7 @@ struct Inspector: View {
         item(word("Modified","Modificado"),entry.date.formatted(date:.abbreviated,time:.shortened))
         item(word("Category","Categoría"),entry.kind.title)
         item(word("Risk","Riesgo"),risk(entry))
-        Text(entry.path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(5)
+        Text(m.displayPath(entry.path)).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(5)
         Button(word("Show in Finder","Mostrar en Finder")) { reveal(entry) }
         if entry.dir { Button(word("Explore folder","Explorar carpeta")) { m.enter(entry) } }
         Button(m.basket.contains(entry) ? word("Remove from review","Quitar de revisión"):word("Add to review","Añadir a revisión")) {

@@ -6,7 +6,7 @@ struct Overview: View {
     @State var folders = [Entry]()
     var s: ScanInfo { index.info }
     var body: some View { ScrollView { VStack(alignment:.leading,spacing:18) {
-        HStack { VStack(alignment:.leading,spacing:4) { Text(s.volume).font(.largeTitle.bold()); Text(s.root).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }; Spacer()
+        HStack { VStack(alignment:.leading,spacing:4) { Text(s.volume).font(.largeTitle.bold()); Text(m.displayPath(s.root)).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }; Spacer()
             Button { m.page = .explorer } label: { Label(Page.explorer.title,systemImage:"chart.donut") }.buttonStyle(.borderedProminent)
         }
         Panel { VStack(alignment:.leading,spacing:16) {

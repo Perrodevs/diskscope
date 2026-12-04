@@ -93,3 +93,48 @@ extension ScanTests {
         XCTAssertEqual(list.count,2); XCTAssertEqual(list[0].branch,"main"); XCTAssertTrue(list[1].detached)
     }
 }
+
+extension ScanTests {
+    func testFourFormatsAndAnonymization() throws {
+        try put("private-name-article/unique-secret.data",6)
+        let index=try Scanner.scan(root)
+        let r=try Report(.storage,index:index,anonymous:true)
+        for f in ExportFormat.allCases { let data=try r.data(f)
+            XCTAssertFalse(data.isEmpty)
+            let text=String(decoding:data,as:UTF8.self)
+            XCTAssertFalse(text.contains("unique-secret"))
+            XCTAssertFalse(text.contains(root.path))
+            if f == .pdf { XCTAssertTrue(text.hasPrefix("%PDF-")) }
+        }
+        XCTAssertTrue(String(decoding:try Report(.storage,index:index,anonymous:false).data(.html),as:UTF8.self).contains("unique-secret"))
+        XCTAssertThrowsError(try Report(.comparison,index:index,anonymous:true))
+    }
+    func testLedgerArchivesComparisonAndDryRunIsolation() throws {
+        try put("source/a",14);try put("source/b",17)
+        let scope=root.appendingPathComponent("source")
+        let db=try Ledger(directory:root.appendingPathComponent("ledger"))
+        let a=try Scanner.scan(scope);try db.record(a.info,days:30)
+        try put("source/c",10)
+        let b=try Scanner.scan(scope)
+        let report=try Report(.comparison,index:b,anonymous:true,history:db.history())
+        XCTAssertTrue(report.rows.contains {$0.label=="Logical bytes" && $0.value=="10"})
+        let file=try XCTUnwrap(try b.children(1).first)
+        try FileManager.default.removeItem(at:URL(fileURLWithPath:file.path))
+        let other=try b.children(1).filter{$0.id != file.id}
+        let review=try Report(.cleanup,index:b,anonymous:true,basket:[file])
+        XCTAssertTrue(review.rows.contains{$0.value.contains("changed or missing")})
+        XCTAssertTrue(other.allSatisfy{FileManager.default.fileExists(atPath:$0.path)})
+        var rec=ArchiveRecord(); rec.name="Fixture"; rec.repository="owner/project"; try db.save(rec)
+        XCTAssertEqual(try db.archives().first?.recovery,"git clone https://github.com/owner/project.git")
+        rec.repository="owner/$(unsafe)"; XCTAssertThrowsError(try db.save(rec))
+        try db.clear(); XCTAssertTrue(try db.history().isEmpty);XCTAssertEqual(try db.archives().count,1)
+    }
+    func testSymlinkRootAndCloudExclusions() throws {
+        try put("Library/CloudStorage/Vendor/placeholder")
+        try put("local/source")
+        let alias=root.appendingPathComponent("alias")
+        try FileManager.default.createSymbolicLink(at:alias,withDestinationURL:root.appendingPathComponent("local"))
+        XCTAssertThrowsError(try Scanner.scan(alias))
+        XCTAssertEqual(try Scanner.scan(root).info.files,1)
+    }
+}

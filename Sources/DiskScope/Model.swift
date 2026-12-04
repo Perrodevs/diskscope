@@ -7,7 +7,7 @@ final class PauseGate: @unchecked Sendable {
     func set(_ value: Bool) { condition.lock(); paused = value; condition.broadcast(); condition.unlock() }
     func check() throws {
         condition.lock()
-        while paused && !Task.isCancelled { condition.wait(until:Date(timeIntervalSinceNow:0.15)) }
+        while paused && !Task.isCancelled { _ = condition.wait(until:Date(timeIntervalSinceNow:0.15)) }
         condition.unlock()
         try Task.checkCancellation()
     }
@@ -34,6 +34,11 @@ final class PauseGate: @unchecked Sendable {
     @Published var history = [ScanInfo]()
     @Published var archives = [ArchiveRecord]()
     @Published var globalSearch = false
+    func displayPath(_ path:String)->String {
+        guard UserDefaults.standard.bool(forKey:"relativePaths"),let root=index?.info.root else {return path}
+        if path == root {return "./"}
+        return path.hasPrefix(root+"/") ? "./"+path.dropFirst(root.count+1):path
+    }
     private var job: Task<Void,Never>?, gate = PauseGate()
     private(set) var ledger: Ledger?
     init() {
@@ -56,10 +61,10 @@ final class PauseGate: @unchecked Sendable {
         options.depth = defaults.object(forKey:"depth") as? Int ?? 512
         options.excluded = Set((defaults.string(forKey:"exclude") ?? "").split(separator:"\n").map(String.init))
         let gate = PauseGate(); self.gate = gate
-        job = Task.detached(priority:.utility) { [weak self] in
+        job = Task.detached(priority:.utility) { [self] in
             do {
                 let result = try Scanner.scan(url,options:options,checkpoint:gate.check) { p in
-                    Task { @MainActor in self?.progress = p }
+                    Task { @MainActor in self.progress = p }
                 }
                 let roots = try result.projects(), review = try result.candidates(), models = try result.models()
                 let caches = try result.caches(), git = try result.gitRoots(), root = try result.entry(1)
@@ -68,7 +73,7 @@ final class PauseGate: @unchecked Sendable {
                 let issues = try result.db.query("SELECT * FROM issue")
                 try Task.checkCancellation()
                 await MainActor.run {
-                    guard let self else { return }
+                    self.job = nil
                     self.index = result; self.projects = roots; self.candidates = review; self.models = models
                     self.caches = caches; self.gitRoots = git; self.projectCount = Int(count ?? "") ?? 0
                     self.estimated = Int64(sum ?? "") ?? 0; self.issues = issues
@@ -83,8 +88,8 @@ final class PauseGate: @unchecked Sendable {
                 }
             } catch {
                 let cancelled = error is CancellationError
-                await MainActor.run { self?.busy = false; self?.paused = false; self?.progress = nil
-                    if !cancelled { self?.error = error.localizedDescription }
+                await MainActor.run { self.job = nil; self.busy = false; self.paused = false; self.progress = nil
+                    if !cancelled { self.error = error.localizedDescription }
                 }
             }
         }

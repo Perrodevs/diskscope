@@ -14,6 +14,7 @@ public struct ScanInfo: Codable, Sendable {
     public var logical: Int64 = 0, allocated: Int64 = 0
     public var available: Int64?, capacity: Int64?
     public var duration = 0.0
+    public var configuration: String?, projectSizes: [String:Int64]?
     public var categories: [String:Int64] = [:]
 }
 
@@ -67,6 +68,7 @@ public enum Scanner {
         let resource = try? url.resourceValues(forKeys: [.volumeNameKey,.volumeAvailableCapacityKey,.volumeTotalCapacityKey])
         let start = ProcessInfo.processInfo.systemUptime
         var info = ScanInfo(root: root, volume: resource?.volumeName ?? "—", date: Date())
+        info.configuration = String(options.depth)+"|"+String(options.hidden)+"|"+(try JSONEncoder().encode(options.excluded.sorted())).base64EncodedString()
         info.capacity = resource?.volumeTotalCapacity.map(Int64.init)
         info.available = resource?.volumeAvailableCapacity.map(Int64.init)
         var stack = [Folder](), linked = Set<UInt64>(), id: Int64 = 0, ticks = 0, last = start
@@ -141,6 +143,8 @@ public enum Scanner {
         try checkpoint()
         try db.exec("COMMIT; CREATE INDEX children ON item(parent,logical DESC); CREATE INDEX sizes ON item(dir,logical DESC); CREATE INDEX kinds ON item(kind,logical DESC); CREATE INDEX candidates ON item(evidence) WHERE evidence != '';")
         try checkpoint()
+        let roots = try db.query("SELECT path,logical FROM item JOIN (SELECT DISTINCT parent FROM marker) m ON item.id=m.parent ORDER BY logical DESC LIMIT 500")
+        info.projectSizes = Dictionary(roots.compactMap { r in Int64(r[1]).map { (r[0],$0) } }, uniquingKeysWith:max)
         info.duration = ProcessInfo.processInfo.systemUptime-start
         return ScanIndex(db,info)
     }
