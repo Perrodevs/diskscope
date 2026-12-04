@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+.DS_Store
+dist/
+private-preview/
+*.xcuserstate
