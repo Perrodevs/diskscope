@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>dev.posho.DiskScope</string>
+<key>CFBundleName</key><string>DiskScope</string>
+<key>CFBundleDisplayName</key><string>DiskScope</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleExecutable</key><string>DiskScope</string>
+<key>CFBundleIconFile</key><string>DiskScope.icns</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSDocumentsFolderUsageDescription</key><string>DiskScope reads file metadata in the folders you choose to scan.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>DiskScope can map the Downloads folder when selected.</string>
+<key>NSDesktopFolderUsageDescription</key><string>DiskScope can map the Desktop folder when selected.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>DiskScope reads metadata on the external volume you select.</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSHumanReadableCopyright</key><string>Copyright © poshoDEV. MIT.</string>
+</dict></plist>
