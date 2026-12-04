@@ -10,3 +10,12 @@ int ds_bind(sqlite3_stmt *s,int i,const char *value) {
 int ds_hash_open(const char *path) {
     return open(path,O_RDONLY | O_NONBLOCK | O_NOFOLLOW_ANY | O_CLOEXEC);
 }
+#include <sys/resource.h>
+int ds_no_downloads(void) {
+    int prior = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD);
+    if (prior < 0 || setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF) < 0) return -1;
+    return prior;
+}
+void ds_restore_policy(int prior) {
+    setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, prior);
+}

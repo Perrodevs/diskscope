@@ -49,3 +49,47 @@ final class ScanTests: XCTestCase {
         XCTAssertEqual(scan.info.files,0)
     }
 }
+
+extension ScanTests {
+    func testExactDuplicatesAndChangedContent() throws {
+        try put("a",90000); try put("b",90000); try put("c",90000)
+        let c=root.appendingPathComponent("c")
+        let f=try FileHandle(forWritingTo:c); try f.seek(toOffset:40000); try f.write(contentsOf:Data([0])); try f.close()
+        try put("gone",90000)
+        let scan=try Scanner.scan(root)
+        try FileManager.default.removeItem(at:root.appendingPathComponent("gone"))
+        let result=try scan.duplicates()
+        let diag=try scan.db.query("SELECT name,kind,dev,ino FROM item")
+        XCTAssertEqual(result.groups.count,1, "failures=\(result.failures) rows=\(diag)")
+        guard !result.groups.isEmpty else { return }
+        XCTAssertEqual(Set(result.groups[0].members.map(\.name)),["a","b"])
+        XCTAssertEqual(result.groups[0].redundant,90000)
+        XCTAssertEqual(result.failures,1)
+        let e=result.groups[0].members[0]
+        XCTAssertTrue(try scan.unchanged(e))
+        try Data([0]).write(to:URL(fileURLWithPath:e.path))
+        XCTAssertFalse(try scan.unchanged(e))
+    }
+    func testOwnedBreakdownAndRings() throws {
+        try put("Package.swift",7); try put("nested/package.json",5)
+        for i in 0..<40 { try put("nested/\(i)",5) }
+        let scan=try Scanner.scan(root)
+        let e=try XCTUnwrap(try scan.entry(1))
+        XCTAssertEqual(try scan.projectBreakdown(e),[["source","7"]])
+        let segments=try scan.rings(e,depth:4)
+        XCTAssertEqual(segments.filter{$0.ring==0}.reduce(0){$0+$1.high-$1.low},1,accuracy:0.00001)
+        XCTAssertTrue(segments.contains(where:\.remainder))
+    }
+    func testGitWorktrees() throws {
+        func git(_ args:[String]) throws {
+            let p=Process(); p.executableURL=URL(fileURLWithPath:"/usr/bin/git"); p.currentDirectoryURL=root
+            p.arguments=["-c","user.name=Fixture","-c","user.email=fixture@example.invalid","-c","commit.gpgSign=false","-c","core.hooksPath=/dev/null"]+args
+            p.standardError=FileHandle.nullDevice; p.standardOutput=FileHandle.nullDevice; try p.run(); p.waitUntilExit()
+            XCTAssertEqual(p.terminationStatus,0)
+        }
+        try git(["init","-b","main"]); try git(["commit","--allow-empty","-m","fixture"])
+        try git(["worktree","add","--detach","linked tree"])
+        let list=try GitInventory.list(root.path)
+        XCTAssertEqual(list.count,2); XCTAssertEqual(list[0].branch,"main"); XCTAssertTrue(list[1].detached)
+    }
+}

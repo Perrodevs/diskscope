@@ -39,10 +39,17 @@ public enum Scanner {
     public static func scan(_ url: URL, options: Options = Options(),
                             checkpoint: () throws -> Void = { try Task.checkCancellation() },
                             progress: (ProgressInfo) -> Void = { _ in }) throws -> ScanIndex {
-        let root = url.standardizedFileURL.path
+        let policy = ds_no_downloads()
+        guard policy >= 0 else { throw DiskError("Could not disable cloud materialization") }
+        defer { ds_restore_policy(policy) }
+        let selected = url.path
         var rs = stat()
-        guard lstat(root, &rs) == 0, rs.st_mode & S_IFMT == S_IFDIR, !Policy.cloud(root),
+        guard lstat(selected, &rs) == 0, rs.st_mode & S_IFMT == S_IFDIR, !Policy.cloud(selected),
               rs.st_flags & UInt32(SF_DATALESS) == 0 else { throw DiskError("Unsupported or unavailable scan root") }
+        guard let resolved = realpath(selected, nil) else { throw DiskError(String(cString:strerror(errno))) }
+        let root = String(cString:resolved)
+        free(resolved)
+        guard !Policy.cloud(root) else { throw DiskError("Cloud-managed root") }
         guard let walk = ds_walk(root) else { throw DiskError(String(cString: strerror(errno))) }
         defer { fts_close(walk) }
         let db = try Database()
