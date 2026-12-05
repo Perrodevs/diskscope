@@ -73,9 +73,13 @@ struct Shell: View {
         if m.busy {
           HStack {
             ProgressView().controlSize(.small)
-            Text(
-              "\(m.progress?.files ?? 0) " + word("files", "archivos") + " · "
-                + String(format: "%.1f s", m.progress?.elapsed ?? 0))
+            TimelineView(.periodic(from: m.scanStarted, by: 1)) { tick in
+              Text(
+                "\(m.progress?.files ?? 0) " + word("files", "archivos") + " · "
+                  + String(format: "%.1f s", max(0, tick.date.timeIntervalSince(m.scanStarted)))
+              )
+              .monospacedDigit()
+            }
             Spacer()
             Button(m.paused ? word("Resume", "Continuar") : word("Pause", "Pausar")) {
               m.togglePause()

@@ -3,12 +3,13 @@ import SwiftUI
 
 struct Rows: View {
   var entries: [Entry], chosen: Entry?, action: (Entry) -> Void, drill: (Entry) -> Void
+  var categoryColors = false
   var body: some View {
     LazyVStack(spacing: 1) {
       ForEach(Array(entries.enumerated()), id: \.element.id) { n, e in
         HStack(spacing: 9) {
           Image(systemName: e.dir ? "folder.fill" : "doc").foregroundStyle(
-            palette[n % palette.count]
+            categoryColors ? e.kind.color : palette[n % palette.count]
           ).frame(width: 20)
           VStack(alignment: .leading) {
             Text(e.name).lineLimit(1)
@@ -34,7 +35,11 @@ struct Rows: View {
           .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
           .accessibilityAction { action(e) }
           .contextMenu {
-            Button(word("Show in Finder", "Mostrar en Finder")) { reveal(e) }
+            Button(
+              e.dir
+                ? word("Open folder in Finder", "Abrir carpeta en Finder")
+                : word("Show in Finder", "Mostrar en Finder")
+            ) { reveal(e) }
             if e.dir { Button(Page.explorer.title) { drill(e) } }
           }
       }
@@ -48,6 +53,7 @@ struct Explorer: View {
   @State var offset = 0
   @State var segments = [Segment]()
   @State var rows = [Entry]()
+  @AppStorage("mapCategoryColors") var categoryColors = false
   @State var hovered: Segment?
   var root: Entry? { m.trail.last }
   var body: some View {
@@ -67,6 +73,10 @@ struct Explorer: View {
           }
         }.scrollIndicators(.hidden)
         Spacer()
+        Picker(word("Color", "Color"), selection: $categoryColors) {
+          Text(word("Branch", "Rama")).tag(false)
+          Text(word("Category", "Categoría")).tag(true)
+        }.fixedSize()
         Picker(word("Rings", "Anillos"), selection: $depth) {
           ForEach(1...4, id: \.self) { Text(String($0)) }
         }.fixedSize()
@@ -76,23 +86,37 @@ struct Explorer: View {
         VStack(spacing: 7) {
           if let root {
             RingMap(
-              root: root, segments: segments, depth: depth, selected: m.selected, hovered: $hovered,
+              root: root, segments: segments, depth: depth, selected: m.selected,
+              categoryColors: categoryColors, hovered: $hovered,
               select: { m.selected = $0 }, drill: m.enter
             )
             .frame(minHeight: 230, maxHeight: .infinity)
           }
           HStack {
-            Circle().fill(lavender).frame(width: 7, height: 7)
+            Circle().fill(
+              hovered.map {
+                $0.remainder
+                  ? Color.gray
+                  : (categoryColors ? $0.entry.kind.color : palette[$0.branch % palette.count])
+              } ?? lavender
+            ).frame(width: 7, height: 7)
             Text(
               hovered.map {
-                $0.remainder ? word("Small items", "Elementos pequeños") : $0.entry.name
-              } ?? word("Logical size by branch", "Tamaño lógico por rama"))
+                $0.remainder
+                  ? word("Small items", "Elementos pequeños")
+                  : $0.entry.name + " · " + $0.entry.kind.title + " · " + bytes($0.entry.logical)
+              }
+                ?? (categoryColors
+                  ? word("Logical size by category", "Tamaño lógico por categoría")
+                  : word("Logical size by branch", "Tamaño lógico por rama")))
             Spacer()
             Text(word("Double-click to explore", "Doble clic para explorar"))
           }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 12)
           Divider()
           ScrollView {
-            Rows(entries: rows, chosen: m.selected, action: { m.selected = $0 }, drill: m.enter)
+            Rows(
+              entries: rows, chosen: m.selected, action: { m.selected = $0 }, drill: m.enter,
+              categoryColors: categoryColors)
           }.frame(minHeight: 95, idealHeight: 150, maxHeight: 205)
           HStack {
             Button {
@@ -135,6 +159,7 @@ struct Explorer: View {
 }
 struct RingMap: View {
   var root: Entry, segments: [Segment], depth: Int, selected: Entry?
+  var categoryColors: Bool
   @Binding var hovered: Segment?
   var select: (Entry) -> Void, drill: (Entry) -> Void
   func position(_ p: CGPoint, _ size: CGSize) -> Segment? {
@@ -163,7 +188,10 @@ struct RingMap: View {
             path.addArc(center: c, radius: ro, startAngle: a, endAngle: b, clockwise: false)
             path.addArc(center: c, radius: ri, startAngle: b, endAngle: a, clockwise: true)
             path.closeSubpath()
-            let color = s.remainder ? Color.gray : palette[s.branch % palette.count]
+            let color =
+              s.remainder
+              ? Color.gray
+              : (categoryColors ? s.entry.kind.color : palette[s.branch % palette.count])
             ctx.fill(path, with: .color(color.opacity(1 - Double(s.ring) * 0.13)))
             ctx.stroke(path, with: .color(.black.opacity(0.38)), lineWidth: 1.2)
             if s.id == hovered?.id || (!s.remainder && s.entry.id == selected?.id) {
@@ -222,7 +250,11 @@ struct Inspector: View {
       item(word("Risk", "Riesgo"), risk(entry))
       Text(m.displayPath(entry.path)).font(.caption.monospaced()).foregroundStyle(.secondary)
         .textSelection(.enabled).lineLimit(5)
-      Button(word("Show in Finder", "Mostrar en Finder")) { reveal(entry) }
+      Button(
+        entry.dir
+          ? word("Open folder in Finder", "Abrir carpeta en Finder")
+          : word("Show in Finder", "Mostrar en Finder")
+      ) { reveal(entry) }
       if entry.dir { Button(word("Explore folder", "Explorar carpeta")) { m.enter(entry) } }
       Button(
         m.basket.contains(entry)

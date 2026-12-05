@@ -21,6 +21,16 @@ public enum Policy {
     if name.hasPrefix("next.config.") { return "Next.js / React" }
     return markers[name]
   }
+  static func photoLibrary(_ path: String) -> Bool {
+    let lower = path.lowercased() + "/"
+    return lower.contains(".photoslibrary/") || lower.contains("/library/photos/")
+  }
+  static func inheritsProtection(_ root: String) -> Bool {
+    let prefix = "/System/Volumes/Data"
+    let path =
+      root == prefix || root.hasPrefix(prefix + "/") ? String(root.dropFirst(prefix.count)) : root
+    return path.split(separator: "/").contains { sensitive(String($0)) }
+  }
   static func cloud(_ path: String) -> Bool {
     let p = path.lowercased() + "/"
     return p.contains("/library/cloudstorage/") || p.contains("/library/mobile documents/")

@@ -14,6 +14,7 @@ public struct ScanInfo: Codable, Sendable {
   public var logical: Int64 = 0, allocated: Int64 = 0
   public var available: Int64?, capacity: Int64?
   public var duration = 0.0
+  public var omissions: [String: Int]?, accessErrors: [String: Int]?
   public var configuration: String?, projectSizes: [String: Int64]?
   public var categories: [String: Int64] = [:]
 }
@@ -69,7 +70,9 @@ public enum Scanner {
       !root.split(separator: "/").contains(where: { options.excluded.contains(String($0)) })
     else { throw DiskError("Selected scope is excluded") }
     let excluded = options.excluded.union(excludedPaths)
-    guard !Policy.cloud(root) else { throw DiskError("Cloud-managed root") }
+    guard !Policy.cloud(root), !Policy.photoLibrary(root) else {
+      throw DiskError("Protected photo or cloud-managed root")
+    }
     guard let walk = ds_walk(root) else { throw DiskError(String(cString: strerror(errno))) }
     defer { fts_close(walk) }
     let db = try Database()
@@ -79,6 +82,7 @@ public enum Scanner {
       CREATE TABLE item(id INTEGER PRIMARY KEY,parent INTEGER,name TEXT,path TEXT,dir INTEGER,kind TEXT,logical INTEGER,allocated INTEGER,files INTEGER,folders INTEGER,modified INTEGER,dev INTEGER,ino INTEGER,nsec INTEGER,evidence TEXT);
       CREATE TABLE marker(parent INTEGER,tech TEXT, UNIQUE(parent,tech));
       CREATE TABLE issue(path TEXT,reason TEXT);
+      CREATE TABLE omission(path TEXT,reason TEXT);
       BEGIN;
       """)
     let insert = try db.statement("INSERT INTO item VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
@@ -101,8 +105,18 @@ public enum Scanner {
     var id: Int64 = 0
     var ticks = 0
     var last = start
+    var omissions = [String: Int]()
+    var errors = [String: Int]()
+    let recordOmission = try db.statement("INSERT INTO omission VALUES(?,?)")
+    func omit(_ path: String, _ reason: String) throws {
+      info.skipped += 1
+      omissions[reason, default: 0] += 1
+      if omissions[reason, default: 0] <= 25 {
+        try recordOmission.run([.text(path), .text(reason)])
+      }
+    }
     let inherited: Kind? =
-      root.split(separator: "/").contains { Policy.sensitive(String($0)) } ? .protected : nil
+      Policy.inheritsProtection(root) ? .protected : nil
     func closeFolder() throws {
       let f = stack.removeLast()
       try finish.run([
@@ -138,26 +152,38 @@ public enum Scanner {
       if type == FTS_ERR || type == FTS_DNR || type == FTS_NS {
         if level == 0 { throw DiskError(String(cString: strerror(entry.fts_errno))) }
         info.errors += 1
-        if info.errors <= 100 {
-          try issue.run([.text(path), .text(String(cString: strerror(entry.fts_errno)))])
-        }
+        errors[String(cString: strerror(entry.fts_errno)), default: 0] += 1
+        try issue.run([.text(path), .text(String(cString: strerror(entry.fts_errno)))])
         continue
       }
       guard type == FTS_D || type == FTS_F else {
-        info.skipped += 1
+        try omit(path, type == FTS_SL || type == FTS_SLNONE ? "symlink" : "special")
         continue
       }
       guard let s = entry.fts_statp?.pointee else { continue }
       let dir = type == FTS_D
       let parentKind = stack.last?.kind ?? inherited
-      if level > 0
-        && (excluded.contains(name) || excluded.contains(path)
-          || (!options.hidden && name.hasPrefix(".")))
-        || level > options.depth || s.st_dev != rs.st_dev || s.st_flags & UInt32(SF_DATALESS) != 0
-        || Policy.cloud(path)
-      {
+      let reason: String?
+      if level > 0 && (excluded.contains(name) || excluded.contains(path)) {
+        reason = "excluded"
+      } else if level > 0 && !options.hidden && name.hasPrefix(".") {
+        reason = "hidden"
+      } else if level > options.depth {
+        reason = "depth"
+      } else if s.st_dev != rs.st_dev {
+        reason = "other-device"
+      } else if s.st_flags & UInt32(SF_DATALESS) != 0 {
+        reason = "dataless"
+      } else if dir && Policy.photoLibrary(path) {
+        reason = "photo-library"
+      } else if Policy.cloud(path) {
+        reason = "cloud-provider"
+      } else {
+        reason = nil
+      }
+      if let reason {
         if dir { fts_set(walk, e, FTS_SKIP) }
-        info.skipped += 1
+        try omit(path, reason)
         continue
       }
       if !dir, s.st_nlink > 1, !linked.insert(s.st_ino).inserted {
@@ -211,6 +237,8 @@ public enum Scanner {
     )
     info.projectSizes = Dictionary(
       roots.compactMap { r in Int64(r[1]).map { (r[0], $0) } }, uniquingKeysWith: max)
+    info.omissions = omissions
+    info.accessErrors = errors
     info.duration = ProcessInfo.processInfo.systemUptime - start
     return ScanIndex(db, info)
   }

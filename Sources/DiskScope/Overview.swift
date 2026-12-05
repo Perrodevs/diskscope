@@ -55,7 +55,7 @@ struct Overview: View {
             GeometryReader { g in
               HStack(spacing: 0) {
                 ForEach(Array(categories.enumerated()), id: \.element.key) { n, c in
-                  Rectangle().fill(palette[n % palette.count]).frame(
+                  Rectangle().fill((Kind(rawValue: c.key)?.color ?? .gray)).frame(
                     width: g.size.width * Double(c.value) / Double(max(1, s.logical)))
                 }
               }
@@ -123,7 +123,7 @@ struct Overview: View {
   @ViewBuilder var legend: some View {
     ForEach(Array(categories.enumerated()), id: \.element.key) { n, c in
       HStack(spacing: 3) {
-        Circle().fill(palette[n % palette.count]).frame(width: 7, height: 7)
+        Circle().fill((Kind(rawValue: c.key)?.color ?? .gray)).frame(width: 7, height: 7)
         Text(Kind(rawValue: c.key)?.title ?? c.key).font(.caption)
       }
     }

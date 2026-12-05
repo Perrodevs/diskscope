@@ -23,6 +23,7 @@ final class PauseGate: @unchecked Sendable {
   @Published var page: Page? = .overview
   @Published var index: ScanIndex?
   @Published var progress: ProgressInfo?
+  private(set) var scanStarted = Date()
   @Published var busy = false
   @Published var paused = false
   @Published var error: String?
@@ -69,6 +70,7 @@ final class PauseGate: @unchecked Sendable {
   }
   func scan(_ url: URL) {
     guard !busy else { return }
+    scanStarted = Date()
     busy = true
     paused = false
     progress = nil
@@ -96,7 +98,7 @@ final class PauseGate: @unchecked Sendable {
         let sum = try result.db.query(
           "SELECT sum(allocated) FROM item WHERE evidence='cpython-source'"
         ).first?.first
-        let issues = try result.db.query("SELECT * FROM issue")
+        let issues = try result.db.query("SELECT * FROM issue LIMIT 100")
         try Task.checkCancellation()
         await MainActor.run {
           self.job = nil

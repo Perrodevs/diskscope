@@ -26,6 +26,19 @@ func bytes(_ value: Int64) -> String {
   return n.formatted(.number.precision(.fractionLength(0...(i == 0 ? 0 : 2)))) + " " + units[i]
 }
 extension Kind {
+  var color: Color {
+    switch self {
+    case .source: return lavender
+    case .documents: return .blue
+    case .media: return .pink
+    case .builds: return .orange
+    case .dependencies: return .cyan
+    case .models: return .mint
+    case .caches: return .yellow
+    case .protected: return .indigo
+    case .other: return .gray
+    }
+  }
   var title: String {
     switch self {
     case .other: return word("Other", "Otros")
@@ -89,5 +102,6 @@ struct Metric: View {
   }
 }
 func reveal(_ e: Entry) {
+  if e.dir && NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: e.path) { return }
   NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: e.path)])
 }

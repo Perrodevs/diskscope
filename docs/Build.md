@@ -26,3 +26,13 @@ swift run -c release diskbench Sources --export ./sample-reports
 ~~~
 
 La firma ad hoc cubre la integridad del bundle local. Developer ID, notarización y el comportamiento de Gatekeeper después de una descarga desde Internet requieren verificación aparte. La prueba local conserva las protecciones de macOS.
+
+## Comprobación del DMG de DiskScope
+
+El perfil local de Privacy Guard requiere la app de referencia junto al DMG y un manifiesto SHA256SUMS.txt de una sola imagen. En el Mac de validación, el modo release comprueba una copia privada de los bytes finales, la suma SHA-256, el contenedor UDZO, sus particiones, sectores y metadatos, el contenido y atributos del volumen montado y la firma de la app. Solo admite la estructura prevista y el enlace Applications. Un cambio de layout requiere revisar el perfil.
+
+~~~sh
+"$HOME/.local/bin/poshodev-privacy-guard" release --notes-file RELEASE_NOTES.md dist/DiskScope-1.0.0-beta.1-arm64.dmg dist/SHA256SUMS.txt
+~~~
+
+Este comando verifica los adjuntos localmente. El perfil de inspección se probó en macOS 27 y utiliza diskutil image para montar la copia en modo de solo lectura con noexec, nodev y nosuid.

@@ -269,3 +269,22 @@ extension ScanTests {
     XCTAssertEqual(g.redundant, Int64(n))
   }
 }
+
+extension ScanTests {
+  func testDataMountClassificationAndPhotoOmissions() throws {
+    XCTAssertFalse(Policy.inheritsProtection("/System/Volumes/Data"))
+    XCTAssertFalse(Policy.inheritsProtection("/System/Volumes/Data/Users/example/Projects"))
+    XCTAssertTrue(Policy.inheritsProtection("/System/Volumes/Data/System/Library"))
+    XCTAssertTrue(
+      Policy.inheritsProtection("/System/Volumes/Data/Applications/Example.app/Contents"))
+    try put("Pictures/Example.photoslibrary/originals/photo.jpg")
+    try put("Library/Photos/database")
+    try put("ordinary/a.swift")
+    let index = try Scanner.scan(root)
+    XCTAssertEqual(index.info.files, 1)
+    XCTAssertEqual(index.info.omissions?["photo-library"], 2)
+    XCTAssertEqual(
+      try index.db.query("SELECT count(*) FROM omission WHERE reason='photo-library'"), [["2"]])
+    XCTAssertThrowsError(try Scanner.scan(root.appendingPathComponent("Library/Photos")))
+  }
+}

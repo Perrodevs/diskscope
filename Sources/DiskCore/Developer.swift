@@ -71,7 +71,7 @@ extension ScanIndex {
         let identity = (1...4).map { files.text(Int32($0)) }
         guard let e = try entry(id) else { continue }
         do {
-          let h = try hash(e, identity: identity, partial: true)
+          let h = try autoreleasepool { try hash(e, identity: identity, partial: true) }
           try add.run([.text(h), .int(id)] + identity.map(Value.text))
         } catch is CancellationError { throw CancellationError() } catch { result.failures += 1 }
       }
@@ -85,7 +85,9 @@ extension ScanIndex {
           try Task.checkCancellation()
           guard let e = try entry(Int64(matches.text(0))!) else { continue }
           do {
-            let h = try hash(e, identity: (1...4).map { matches.text(Int32($0)) }, partial: false)
+            let h = try autoreleasepool {
+              try hash(e, identity: (1...4).map { matches.text(Int32($0)) }, partial: false)
+            }
             exact[h, default: []].append(e)
           } catch is CancellationError { throw CancellationError() } catch { result.failures += 1 }
         }
