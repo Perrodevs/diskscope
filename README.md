@@ -30,7 +30,13 @@ bash scripts/package.sh
 open dist/DiskScope.app
 ~~~
 
-El instalador Apple Silicon y su archivo SHA-256 quedan en la carpeta local de distribución. La beta utiliza firma ad hoc. La notarización y la distribución pública están pendientes de revisión.
+Descarga el DMG para Apple Silicon y comprueba su SHA-256 con el manifiesto adjunto. [Prerelease v1.0.0-beta.1](https://github.com/Perrodevs/diskscope/releases/tag/v1.0.0-beta.1)
+
+## Límites de la beta
+
+Smart Cleanup permite revisar y exportar una selección. La retirada de archivos y de worktrees sigue pendiente. El buscador de duplicados alcanzó **716 MiB de memoria residente** en una validación real. Permisos de macOS, exclusiones y límites de volumen condicionan la cobertura. En APFS, los clones y snapshots pueden compartir o retener bloques, por lo que el tamaño lógico y los bloques atribuidos no predicen con exactitud cuánto espacio físico se liberaría.
+
+La aplicación utiliza firma ad hoc. La firma Developer ID y la notarización de Apple están pendientes.
 
 ## Documentación
 
